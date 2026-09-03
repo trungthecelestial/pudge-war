@@ -1,0 +1,34 @@
+@import 'tailwindcss';
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+/*
+ * A phone held upright still gets the desktop's landscape arena: the whole play
+ * view is turned a quarter turn and sized to the swapped axes, so the canvas
+ * lays itself out landscape and every overlay turns with it. Dynamic viewport
+ * units because iOS has no orientation lock and keeps its toolbars. Pointer
+ * events are turned back in attachInput; nothing else has to know.
+ *
+ * When the orientation lock does take (Android, in fullscreen), the device is
+ * already landscape, this query stops matching, and the rotation drops out.
+ */
+@media (orientation: portrait) and (pointer: coarse) {
+  .play-landscape {
+    width: 100dvh;
+    height: 100dvw;
+    transform-origin: 0 0;
+    transform: rotate(90deg) translateY(-100%);
+  }
+}
