@@ -3,9 +3,10 @@
 
 import * as C from './constants.ts'
 import { attachInput, attachViewport, pushKills } from './client.ts'
-import { draw } from './render.ts'
+import { drawHud } from './hud.ts'
+import { createScene } from './scene.ts'
 import { resolveBody } from './sim.ts'
-import type { FeedLine } from './render.ts'
+import type { FeedLine } from './hud.ts'
 import type { Hook, Pudge, Team, World } from './sim.ts'
 import { MAIN_ROOM } from './protocol.ts'
 import type { ClientMessage, ServerMessage } from './protocol.ts'
@@ -36,15 +37,25 @@ export type NetOptions = {
   name: string
   portrait: string
   onStatus: (status: string) => void
+  /** Unspent upgrade points, reported only when the number changes. */
+  onPoints: (points: number) => void
+  /** The match was won, or a new one began. */
+  onOver: (over: boolean) => void
 }
 
 type Stamped = { at: number; world: World }
 
-export function mountNetGame(canvas: HTMLCanvasElement, opts: NetOptions) {
+/** The 3D scene mounts inside stage; canvas lies on top for HUD and input. */
+export function mountNetGame(
+  stage: HTMLElement,
+  canvas: HTMLCanvasElement,
+  opts: NetOptions,
+) {
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('canvas 2d context unavailable')
 
-  const viewport = attachViewport(canvas)
+  const scene = createScene(stage)
+  const viewport = attachViewport(canvas, scene.fit)
   const input = attachInput(canvas, viewport.view)
 
   let prev: Stamped | null = null
@@ -53,6 +64,8 @@ export function mountNetGame(canvas: HTMLCanvasElement, opts: NetOptions) {
   let feed: Array<FeedLine> = []
   let raf = 0
   let disposed = false
+  let points = 0
+  let over = false
   // Your own pudge is simulated locally: waiting a round trip to see your own
   // step is what "laggy" feels like. Everyone else stays interpolated.
   let pred: { x: number; y: number } | null = null
@@ -101,6 +114,15 @@ export function mountNetGame(canvas: HTMLCanvasElement, opts: NetOptions) {
       prev = next
       next = { at: performance.now(), world: msg.world }
       feed = pushKills(feed, msg.world)
+      const now = msg.world.pudges[me].points
+      if (now !== points) {
+        points = now
+        opts.onPoints(now)
+      }
+      if ((msg.world.winner !== null) !== over) {
+        over = !over
+        opts.onOver(over)
+      }
     })
 
     // `error` is always followed by `close`, so reconnecting is handled in one
@@ -186,7 +208,9 @@ export function mountNetGame(canvas: HTMLCanvasElement, opts: NetOptions) {
     lastFrameAt = now
     const world = predict(blended, dt)
     feed = feed.filter((l) => l.until > world.t)
-    draw(ctx, world, me, viewport.view(), feed, input.aim, input.touch)
+    // A touch aim is wherever the last tap landed, so there the body follows the stick instead.
+    scene.render(world, me, input.touch ? null : input.aim, dt)
+    drawHud(ctx, world, me, viewport.view(), feed, input.aim, input.touch)
   }
   raf = requestAnimationFrame(frame)
 
@@ -198,6 +222,7 @@ export function mountNetGame(canvas: HTMLCanvasElement, opts: NetOptions) {
     socket?.close()
     input.dispose()
     viewport.dispose()
+    scene.dispose()
   }
 }
 
