@@ -2,9 +2,9 @@
 // keyboard/mouse input source. Neither knows who owns the simulation.
 
 import * as C from './constants.ts'
-import { fitView, toWorld, touchUnit } from './render.ts'
+import { touchUnit } from './hud.ts'
 import { idleInput } from './sim.ts'
-import type { FeedLine, View } from './render.ts'
+import type { FeedLine, View } from './hud.ts'
 import type { Input } from './sim.ts'
 
 export type Viewport = {
@@ -13,23 +13,30 @@ export type Viewport = {
   dispose: () => void
 }
 
-export function attachViewport(canvas: HTMLCanvasElement): Viewport {
-  let current = fitView(canvas.width || 1, canvas.height || 1)
-
-  const resize = () => {
+/** Keeps the canvas at native resolution; fit resizes whatever draws with it. */
+export function attachViewport(
+  canvas: HTMLCanvasElement,
+  fit: (w: number, h: number) => View,
+): Viewport {
+  const measure = () => {
     const dpr = window.devicePixelRatio || 1
     canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr))
     canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr))
-    current = fitView(canvas.width, canvas.height)
+    return fit(canvas.width, canvas.height)
+  }
+  let current = measure()
+  const resize = () => {
+    current = measure()
   }
 
   // The canvas can be resized by layout alone, which fires no window event.
   const sync = () => {
-    const want = Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))
-    if (canvas.width !== want) resize()
+    const dpr = window.devicePixelRatio || 1
+    const w = Math.max(1, Math.round(canvas.clientWidth * dpr))
+    const h = Math.max(1, Math.round(canvas.clientHeight * dpr))
+    if (canvas.width !== w || canvas.height !== h) resize()
   }
 
-  resize()
   window.addEventListener('resize', resize)
   return {
     view: () => current,
@@ -123,7 +130,7 @@ export function attachInput(
 
   const pointAt = (e: PointerEvent) => {
     const s = screenAt(e)
-    const p = toWorld(getView(), s.x, s.y)
+    const p = getView().toWorld(s.x, s.y)
     aim.x = p.x
     aim.y = p.y
   }

@@ -12,7 +12,7 @@ import {
   setBotCount,
   step,
 } from './sim.ts'
-import { visionCircles } from './render.ts'
+import { visionCircles } from './hud.ts'
 import { MAIN_ROOM } from './protocol.ts'
 import { RoomCore } from '../../server/room-core.ts'
 import type { Input, MatchConfig, World } from './sim.ts'
